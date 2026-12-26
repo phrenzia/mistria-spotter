@@ -1,45 +1,70 @@
 // The list on the left, under your health and energy. It hangs off the game's own HUD, so it hides with it
 // during menus, dialogue and scenes. Clicks go through it, and it fades when you or a speech bubble are behind it.
+// When there's more than fits, it turns its own pages.
 
 #macro SPOTTER_Y 72
-#macro SPOTTER_ROW 17
+#macro SPOTTER_ROW 16
+#macro SPOTTER_HEAD 13
 
-function spotter_panel_step() {
+function spotter_panel_step(_now = false) {
     var _rt = spotter_rt(), _hud = ANCHOR.get_menu(Menu.InfoHud), _p = _rt.panel;
     if (_p != undefined && (_hud == undefined || _p.hud != _hud || _p.box.freed || _p.box.marked_for_death)) { _p = undefined; _rt.panel = undefined; }
     if (_hud == undefined || _hud.canvas == undefined) { return; }
-    var _on = spotter_cfg().on && spotter_cfg().show_list, _s = _on ? spotter_panel_sig() : "";
-    if (_p == undefined || _p.sig != _s) {
-        var _x = _p == undefined ? undefined : _p.x + _p.w, _a = _p == undefined ? 1 : _p.alpha;
-        if (_p != undefined) { ANCHOR.free_node(_p.box); _p = undefined; _rt.panel = undefined; }
-        if (_s == "") { return; }
-        _p = spotter_panel_make(_hud, _s);
-        _p.x = _x == undefined ? -_p.w : min(0, _x - _p.w);          // slides in when it's new, stays put when only the text changes
-        _p.alpha = _a;
-        _p.box.set_x(round(_p.x)).set_alpha(_a);
-        _rt.panel = _p;
+    if (_p == undefined || _now || _rt.tick % 6 == 0) {
+        var _pages = spotter_cfg().on && spotter_cfg().show_list ? spotter_pages() : [], _n = array_length(_pages);
+        var _at = _n == 0 ? 0 : floor(_rt.tick / SPOTTER_TURN) mod _n, _s = _n == 0 ? "" : spotter_panel_sig(_pages[_at], _at, _n);
+        if (_p == undefined || _p.sig != _s) {
+            var _x = _p == undefined ? undefined : _p.x + _p.w, _a = _p == undefined ? 1 : _p.alpha;
+            if (_p != undefined) { ANCHOR.free_node(_p.box); _p = undefined; _rt.panel = undefined; }
+            if (_s == "") { return; }
+            _p = spotter_panel_make(_hud, _s, _pages[_at], _at, _n);
+            _p.x = _x == undefined ? -_p.w : min(0, _x - _p.w);      // slides in when it's new, stays put when only the text changes
+            _p.alpha = _a;
+            _p.box.set_x(round(_p.x)).set_alpha(_a);
+            _rt.panel = _p;
+        }
+        spotter_panel_look(_p);
     }
     if (_p.x < 0) { _p.x = _p.x > -0.6 ? 0 : _p.x * 0.8; _p.box.set_x(round(_p.x)); }
-    if (_rt.tick % 6 == 0) { spotter_panel_look(_p); }
     if (_p.alpha != _p.goal) {
         _p.alpha = _p.goal > _p.alpha ? min(_p.goal, _p.alpha + 0.1) : max(_p.goal, _p.alpha - 0.1);
         _p.box.set_alpha(_p.alpha);
     }
 }
-function spotter_panel_sig() {
-    var _k = spotter_rt().kinds, _s = "";
-    for (var _i = 0; _i < array_length(_k); _i++) { _s += string(_k[_i].id) + "x" + string(_k[_i].n) + "|"; }
-    return _s == "" ? "" : _s + string(ANCHOR.screen_canvas_size.y);
+// How far down there's room: the hotbar, the buttons of my other mods beside it, and the game's key hints.
+function spotter_floor() {
+    var _y = ANCHOR.screen_canvas_size.y - 48, _mods = ["__extrabag", "__giftchest"], _g = GLYPH_GUIDE;
+    for (var _i = 0; _i < 2; _i++) {
+        var _m = global[$ _mods[_i]], _b = _m == undefined ? undefined : _m[$ "button"], _n = _b == undefined ? undefined : _b[$ "node"];
+        if (_n != undefined && !_n.freed && _n.cache_y > SPOTTER_Y && _n.cache_x < 220) { _y = min(_y, _n.cache_y - 3); }
+    }
+    if (_g != undefined && _g.canvas != undefined && _g.canvas.get_enabled() && _g.canvas.get_alpha() > 0) { _y = min(_y, ANCHOR.screen_canvas_size.y - 7 - _g.backplate.get_height()); }
+    return _y;
 }
-function spotter_panel_make(_hud, _sig) {
-    var _k = spotter_rt().kinds, _n = array_length(_k), _title = "Not caught yet";
-    // the hotbar and its buttons need the bottom of the screen
-    var _fit = max(1, floor((ANCHOR.screen_canvas_size.y - SPOTTER_Y - 48 - 23) / SPOTTER_ROW)), _rows = _n > _fit ? max(1, _fit - 1) : _n;
+// Each page is a list of kinds. Both groups share one page when they fit, or else each gets its own.
+function spotter_pages() {
+    var _k = spotter_rt().kinds, _n = array_length(_k), _out = [];
+    if (_n == 0) { return _out; }
+    var _room = spotter_floor() - SPOTTER_Y - 10, _both = _k[0].why != _k[_n - 1].why;
+    if (_n * SPOTTER_ROW + (_both ? 2 : 1) * SPOTTER_HEAD <= _room) { return [_k]; }
+    var _fit = max(1, floor((_room - SPOTTER_HEAD) / SPOTTER_ROW)), _page = undefined;
+    for (var _i = 0; _i < _n; _i++) {
+        if (_page == undefined || array_length(_page) >= _fit || _page[0].why != _k[_i].why) { _page = []; array_push(_out, _page); }
+        array_push(_page, _k[_i]);
+    }
+    return _out;
+}
+function spotter_panel_sig(_page, _at, _of) {
+    var _s = string(int64(_at)) + "/" + string(int64(_of));
+    for (var _i = 0; _i < array_length(_page); _i++) { _s += "|" + string(_page[_i].id) + "x" + string(_page[_i].n) + "w" + string(_page[_i].why); }
+    return _s;
+}
+function spotter_panel_make(_hud, _sig, _page, _at, _of) {
+    var _rows = array_length(_page), _t = [], _w = 0, _heads = ["", "Not caught yet", "Not donated yet"], _no = _of > 1 ? string(int64(_at + 1)) + "/" + string(int64(_of)) : "";
     draw_set_font(ANCHOR.get_text_font());
-    var _w = string_width(_title) + 8, _t = [];
     for (var _i = 0; _i < _rows; _i++) {
-        _t[_i] = _k[_i].name + (_k[_i].n > 1 ? " x" + string(int64(_k[_i].n)) : "");
-        _w = max(_w, 20 + string_width(_t[_i]) + 14);
+        _t[_i] = _page[_i].name + (_page[_i].n > 1 ? " x" + string(int64(_page[_i].n)) : "");
+        _w = max(_w, 20 + string_width(_t[_i]) + 14, string_width(_heads[_page[_i].why]) + (_no == "" ? 0 : string_width(_no) + 10));
     }
     _w += 14;
     var _box = ANCHOR.nine_slice(_hud.canvas)
@@ -48,32 +73,38 @@ function spotter_panel_make(_hud, _sig) {
         .set_sprite(spr_ui_hud_quest_toast_box)
         .set_size(_w, 20)
         .set_label("mistria_spotter");
-    ANCHOR.text(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(7, 5).set_text(_title).set_lut(COMMON_LUT, CommonLutIndex.Blue);
-    var _y = 18, _arrows = [], _spr = try_string_to_asset("spr_spotter_arrow");
+    var _y = 5, _arrows = [], _spr = try_string_to_asset("spr_spotter_arrow"), _why = 0;
+    if (_no != "") { ANCHOR.text(_box).set_align(Align.RightIn, Align.TopIn).set_xy(-6, 5).set_text(_no).set_lut(COMMON_LUT, CommonLutIndex.Gray); }
     for (var _i = 0; _i < _rows; _i++) {
-        ANCHOR.sprite(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(5, _y).set_sprite(_k[_i].icon);
-        ANCHOR.text(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(25, _y + 3).set_text(_t[_i]).set_lut(COMMON_LUT, CommonLutIndex.Standard);
-        if (_spr != undefined) { array_push(_arrows, ANCHOR.sprite(_box).set_align(Align.RightIn, Align.TopIn).set_xy(-6, _y + 4).set_sprite(_spr).set_speed(0)); }
+        if (_page[_i].why != _why) {
+            _why = _page[_i].why;
+            ANCHOR.text(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(7, _y).set_text(_heads[_why]).set_lut(COMMON_LUT, CommonLutIndex.Blue);
+            _y += SPOTTER_HEAD;
+        }
+        ANCHOR.sprite(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(5, _y - 1).set_sprite(_page[_i].icon);
+        ANCHOR.text(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(25, _y + 2).set_text(_t[_i]).set_lut(COMMON_LUT, CommonLutIndex.Standard);
+        if (_spr != undefined) { array_push(_arrows, { id: _page[_i].id, node: ANCHOR.sprite(_box).set_align(Align.RightIn, Align.TopIn).set_xy(-6, _y + 3).set_sprite(_spr).set_speed(0) }); }
         _y += SPOTTER_ROW;
     }
-    if (_n > _rows) { ANCHOR.text(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(25, _y + 2).set_text("+" + string(int64(_n - _rows)) + " more").set_lut(COMMON_LUT, CommonLutIndex.Gray); _y += SPOTTER_ROW; }
     _box.set_height(_y + 5);
     return { hud: _hud, box: _box, w: _w, h: _y + 5, sig: _sig, x: 0, y: SPOTTER_Y, alpha: 1, goal: 1, arrows: _arrows, rows: _rows };
 }
 // Ten times a second: the arrows, room for the game's own messages, and the fade.
 function spotter_panel_look(_p) {
     var _k = spotter_rt().kinds, _y = SPOTTER_Y;
-    for (var _i = 0; _i < array_length(_p.arrows) && _i < array_length(_k); _i++) {
-        var _o = _k[_i].inst, _a = _p.arrows[_i];
-        if (_o == undefined || !instance_exists(_o)) { _a.set_enabled(false); continue; }
-        _a.set_enabled(true);
-        _a.set_index(floor(((point_direction(obj_ari.x, obj_ari.y, _o.x, _o.y) + 22.5) mod 360) / 45));
+    for (var _i = 0; _i < array_length(_p.arrows); _i++) {
+        var _a = _p.arrows[_i], _e = undefined;
+        for (var _j = 0; _j < array_length(_k); _j++) { if (_k[_j].id == _a.id) { _e = _k[_j]; break; } }
+        if (_e == undefined || (_e.inst != undefined && !instance_exists(_e.inst))) { _a.node.set_enabled(false); continue; }
+        if (_e.inst != undefined) { _e.x = _e.inst.x; _e.y = _e.inst.y; }
+        _a.node.set_enabled(true);
+        _a.node.set_index(floor(((point_direction(obj_ari.x, obj_ari.y, _e.x, _e.y) + 22.5) mod 360) / 45));
     }
     // the game slides its own messages in at the same place: step below them, or away when there's no room
     var _m = ANCHOR.get_menu(Menu.InfoToasts), _l = _m == undefined ? undefined : _m[$ "toasts"];
     if (_l != undefined) { for (var _i = 0, _n = _l.count(); _i < _n; _i++) { _y += _l.get(_i).get_height(); } }
     if (_y != _p.y) { _p.y = _y; _p.box.set_y(_y); }
-    _p.goal = _y > SPOTTER_Y && _y + _p.h > ANCHOR.screen_canvas_size.y - 40 ? 0 : 1;
+    _p.goal = _y > SPOTTER_Y && _y + _p.h > spotter_floor() ? 0 : 1;
     if (_p.goal == 0) { return; }
     var _r = _p.w + 4, _b = _y + _p.h + 4;
     if (spotter_behind(obj_ari.x, obj_ari.y - 14, _r, _y - 4, _b, 12)) { _p.goal = 0.25; }

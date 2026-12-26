@@ -1,20 +1,31 @@
-// The outline: four flat copies of the creature's own picture, one pixel to each side, right behind it.
-// They belong to the creature, so the game clears them away together with it.
+// The outline: four flat copies of the thing's own picture, one pixel to each side, right behind it.
+// They belong to the thing itself, so the game clears them away together with it.
+// Gold: not caught yet. Pink: not donated yet.
 
-function spotter_mark(_o) {
-    if (_o[$ "spotter_mark"] != undefined) { return _o.spotter_mark; }
-    var _m = { inst: _o, glow: [], body: undefined };
-    if (spotter_cfg().show_outline) {
-        for (var _i = 0; _i < 4; _i++) {
-            var _r = _o.create_renderable();
-            _r.draw_kind = DrawKind.Flat;
-            array_push(_m.glow, _r);
+function spotter_mark(_o, _why) {
+    var _m = _o[$ "spotter_mark"];
+    if (_m == undefined) {
+        _m = { inst: _o, glow: [], body: undefined, fruit: undefined, plant: _o.object_index == obj_node_renderer, why: _why };
+        var _copies = 4;
+        // a fruit tree goes see-through when you walk behind it, so its fruit is outlined, not the whole tree
+        if (_m.plant && object_id_to_object_category(_o.object_id) == ObjectCategory.Tree) {
+            var _p = _o.node.prototype.fruit_data;
+            _m.fruit = { pos: _p.positions, spr: ITEM_PROTOTYPES[_p.harvest].icon_sprite_outline };
+            _copies = array_length(_p.positions);
         }
-        // schools and dive spots lie at the very depth of the water, so they're lifted by one and drawn again on top
-        if (_o.object_index == obj_fish_school || _o.object_index == obj_divespot) { _m.body = _o.create_renderable(); }
+        if (spotter_cfg().show_outline) {
+            for (var _i = 0; _i < _copies; _i++) {
+                var _r = _o.create_renderable();
+                _r.draw_kind = DrawKind.Flat;
+                array_push(_m.glow, _r);
+            }
+            // schools and dive spots lie at the very depth of the water, so they're lifted by one and drawn again on top
+            if (_o.object_index == obj_fish_school || _o.object_index == obj_divespot) { _m.body = _o.create_renderable(); }
+        }
+        _o.spotter_mark = _m;
+        spotter_glow_place(_m, true);
     }
-    _o.spotter_mark = _m;
-    spotter_glow_place(_m, true);
+    _m.why = _why;
     return _m;
 }
 function spotter_glow_off(_m) {
@@ -26,16 +37,24 @@ function spotter_glow_step() {
     var _l = spotter_rt().marks;
     for (var _i = 0; _i < array_length(_l); _i++) { if (instance_exists(_l[_i].inst)) { spotter_glow_place(_l[_i], false); } }
 }
-function spotter_glow_color() {
+function spotter_glow_color(_why) {
     var _t = 0.5 + 0.5 * sin(spotter_rt().tick / 14);
+    if (_why == 2) { return make_color_rgb(255, round(lerp(110, 190, _t)), round(lerp(200, 235, _t))); }
     return make_color_rgb(255, round(lerp(200, 246, _t)), round(lerp(60, 190, _t)));
 }
 function spotter_glow_place(_m, _first) {
     static _dx = [-1, 1, 0, 0], _dy = [0, 0, -1, 1];
-    var _o = _m.inst, _c = spotter_glow_color(), _show = _o.visible && _o.image_alpha > 0;
+    var _o = _m.inst, _c = spotter_glow_color(_m.why), _show = _o.visible && _o.image_alpha > 0;
     for (var _i = 0; _i < array_length(_m.glow); _i++) {
-        spotter_copy(_m.glow[_i], _o, _dx[_i], _dy[_i], _m.body == undefined ? 0 : 1, _m.body == undefined ? 1 : 2, _show, _first);
-        _m.glow[_i].tint = _c;
+        var _r = _m.glow[_i];
+        if (_m.fruit != undefined) {
+            spotter_copy(_r, _o, _m.fruit.pos[_i].x, _m.fruit.pos[_i].y, 1, 1, _show && _o.fruit_sprite != undefined, _first);
+            if (_r.animation != undefined) { _r.animation = _m.fruit.spr; _r.animation_frame = 0; _r.x_scale = 1; _r.y_scale = 1; _r.rotation = 0; _r.previous_rotation = 0; }
+        } else {
+            spotter_copy(_r, _o, _dx[_i], _dy[_i], _m.body == undefined ? 0 : 1, _m.body == undefined ? 1 : 2, _show, _first);
+        }
+        if (_m.plant) { _r.alpha = 1; }                              // the game uses a plant's own see-through value for its glow when you're near
+        _r.tint = _c;
     }
     if (_m.body != undefined) { spotter_copy(_m.body, _o, 0, 0, 1, 1, _show, _first); }
 }
