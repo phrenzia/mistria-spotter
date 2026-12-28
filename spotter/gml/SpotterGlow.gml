@@ -1,12 +1,12 @@
 // The outline: four flat copies of the thing's own picture, one pixel to each side, right behind it.
 // They belong to the thing itself, so the game clears them away together with it.
-// Gold: not caught yet. Pink: not donated yet.
+// Gold: not found yet. Pink: not donated yet.
 
 // A fruit tree can have two: one around its fruit, and one around the whole tree when there's something in it.
 function spotter_mark(_o, _why, _hiding = false) {
     var _slot = _hiding ? "spotter_mark_hiding" : "spotter_mark", _m = _o[$ _slot];
     if (_m == undefined) {
-        _m = { inst: _o, glow: [], body: undefined, fruit: undefined, ring: undefined, plant: _o.object_index == obj_node_renderer, why: _why };
+        _m = { inst: _o, glow: [], body: undefined, fruit: undefined, ring: undefined, plant: _o.object_index == obj_node_renderer, why: _why, at: 0 };
         var _copies = 4;
         // a fruit tree goes see-through when you walk behind it, so its fruit is outlined, not the whole tree
         if (_m.plant && !_hiding && object_id_to_object_category(_o.object_id) == ObjectCategory.Tree) {
@@ -30,6 +30,7 @@ function spotter_mark(_o, _why, _hiding = false) {
         spotter_glow_place(_m, true);
     }
     _m.why = _why;
+    _m.at = spotter_rt().tick;
     return _m;
 }
 function spotter_glow_off(_m) {
@@ -55,6 +56,9 @@ function spotter_glow_place(_m, _first) {
         if (_m.fruit != undefined) {
             spotter_copy(_r, _o, _m.fruit.pos[_i].x, _m.fruit.pos[_i].y, 1, 1, _show && _o.fruit_sprite != undefined, _first);
             if (_r.animation != undefined) { _r.animation = _m.fruit.spr; _r.animation_frame = 0; _r.x_scale = 1; _r.y_scale = 1; _r.rotation = 0; _r.previous_rotation = 0; }
+        } else if (_o.object_index == obj_item) {
+            spotter_copy(_r, _o, _dx[_i], _dy[_i], 0, 3, _show, _first);      // around the white edge the game gives it
+            if (_show && !_o.items.is_empty()) { _r.animation = _o.items.first().prototype.icon_sprite_outline; }
         } else if (_m.ring != undefined) {
             spotter_copy(_r, _o, -2, 2, 0, 1, _show, _first);
             if (_show) { _r.animation = _m.ring; _r.animation_frame = 0; }

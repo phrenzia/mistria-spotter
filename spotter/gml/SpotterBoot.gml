@@ -1,11 +1,13 @@
 // Mistria Spotter - boot. Only declarations and registrations run here; the game is still loading.
 
-#macro SPOTTER_VERSION "0.3.0"
+#macro SPOTTER_VERSION "0.6.0"
 #macro SPOTTER_NAME "spotter"
 // Frames between two looks around. The outlines follow every frame.
 #macro SPOTTER_LOOK 20
-// Map cells looked at for plants, trees and dig spots each frame.
+// Map cells looked at for plants, trees, rocks and dig spots each frame.
 #macro SPOTTER_CELLS 1000
+// How far away rocks still get an outline, in pixels.
+#macro SPOTTER_NEAR 700
 // Frames before the list turns to its next page.
 #macro SPOTTER_TURN 240
 

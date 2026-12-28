@@ -5,6 +5,7 @@
 #macro SPOTTER_Y 72
 #macro SPOTTER_ROW 16
 #macro SPOTTER_HEAD 13
+#macro SPOTTER_NAME_MAX 140
 
 function spotter_panel_step(_now = false) {
     var _rt = spotter_rt(), _hud = ANCHOR.get_menu(Menu.InfoHud), _p = _rt.panel;
@@ -12,7 +13,7 @@ function spotter_panel_step(_now = false) {
     if (_hud == undefined || _hud.canvas == undefined) { return; }
     if (_p == undefined || _now || _rt.tick % 6 == 0) {
         var _pages = spotter_cfg().on && spotter_cfg().show_list ? spotter_pages() : [], _n = array_length(_pages);
-        var _at = _n == 0 ? 0 : floor(_rt.tick / SPOTTER_TURN) mod _n, _s = _n == 0 ? "" : spotter_panel_sig(_pages[_at], _at, _n);
+        var _at = _n == 0 ? 0 : floor(max(0, _rt.tick - _rt.turn) / SPOTTER_TURN) mod _n, _s = _n == 0 ? "" : spotter_panel_sig(_pages[_at], _at, _n);
         if (_p == undefined || _p.sig != _s) {
             var _x = _p == undefined ? undefined : _p.x + _p.w, _a = _p == undefined ? 1 : _p.alpha;
             if (_p != undefined) { ANCHOR.free_node(_p.box); _p = undefined; _rt.panel = undefined; }
@@ -43,7 +44,7 @@ function spotter_floor() {
 }
 // Each page is a list of kinds. The groups share one page when they fit, or else each gets its own.
 function spotter_pages() {
-    var _k = spotter_rt().kinds, _n = array_length(_k), _out = [];
+    var _rt = spotter_rt(), _k = _rt.shop_left > 0 ? array_concat(spotter_shop_rows(_rt.shop_where), _rt.kinds) : _rt.kinds, _n = array_length(_k), _out = [];
     if (_n == 0) { return _out; }
     var _room = spotter_floor() - SPOTTER_Y - 10, _groups = 1;
     for (var _i = 1; _i < _n; _i++) { if (_k[_i].group != _k[_i - 1].group) { _groups++; } }
@@ -57,15 +58,24 @@ function spotter_pages() {
 }
 function spotter_panel_sig(_page, _at, _of) {
     var _s = string(int64(_at)) + "/" + string(int64(_of));
-    for (var _i = 0; _i < array_length(_page); _i++) { _s += "|" + string(_page[_i].id) + "x" + string(_page[_i].n) + "w" + string(_page[_i].group); }
+    for (var _i = 0; _i < array_length(_page); _i++) { _s += "|" + string(_page[_i].id) + "x" + string(_page[_i].n) + "w" + string(_page[_i].group) + (_page[_i].swim ? "s" : ""); }
     return _s;
 }
+function spotter_head(_group) {
+    static _heads = ["", "Not found yet", "Not donated yet", "Could be hiding here"];
+    return _group < 10 ? _heads[_group] : "New at " + local_get(STORES[_group - 10].name);
+}
 function spotter_panel_make(_hud, _sig, _page, _at, _of) {
-    var _rows = array_length(_page), _t = [], _w = 0, _heads = ["", "Not caught yet", "Not donated yet", "Could be hiding here"], _no = _of > 1 ? string(int64(_at + 1)) + "/" + string(int64(_of)) : "";
+    var _rows = array_length(_page), _t = [], _w = 0, _no = _of > 1 ? string(int64(_at + 1)) + "/" + string(int64(_of)) : "";
     draw_set_font(ANCHOR.get_text_font());
     for (var _i = 0; _i < _rows; _i++) {
-        _t[_i] = _page[_i].name + (_page[_i].n > 1 ? " x" + string(int64(_page[_i].n)) : "");
-        _w = max(_w, 20 + string_width(_t[_i]) + 14, string_width(_heads[_page[_i].group]) + (_no == "" ? 0 : string_width(_no) + 10));
+        var _name = _page[_i].name, _tail = _page[_i].tail + (_page[_i].swim ? " (swim)" : ""), _most = SPOTTER_NAME_MAX - string_width(_tail);
+        if (string_width(_name) > _most) {                // some recipe names would reach halfway across the screen
+            while (string_length(_name) > 1 && string_width(_name + "...") > _most) { _name = string_copy(_name, 1, string_length(_name) - 1); }
+            _name += "...";
+        }
+        _t[_i] = _name + _tail + (_page[_i].n > 1 ? " x" + string(int64(_page[_i].n)) : "");
+        _w = max(_w, 20 + string_width(_t[_i]) + 14, string_width(spotter_head(_page[_i].group)) + (_no == "" ? 0 : string_width(_no) + 10));
     }
     _w += 14;
     var _box = ANCHOR.nine_slice(_hud.canvas)
@@ -79,12 +89,12 @@ function spotter_panel_make(_hud, _sig, _page, _at, _of) {
     for (var _i = 0; _i < _rows; _i++) {
         if (_page[_i].group != _group) {
             _group = _page[_i].group;
-            ANCHOR.text(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(7, _y).set_text(_heads[_group]).set_lut(COMMON_LUT, CommonLutIndex.Blue);
+            ANCHOR.text(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(7, _y).set_text(spotter_head(_group)).set_lut(COMMON_LUT, CommonLutIndex.Blue);
             _y += SPOTTER_HEAD;
         }
-        ANCHOR.sprite(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(5, _y - 1).set_sprite(_page[_i].icon);
+        if (_page[_i].icon != undefined) { ANCHOR.sprite(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(5, _y - 1).set_sprite(_page[_i].icon); }
         ANCHOR.text(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(25, _y + 2).set_text(_t[_i]).set_lut(COMMON_LUT, CommonLutIndex.Standard);
-        if (_spr != undefined) { array_push(_arrows, { id: _page[_i].id, node: ANCHOR.sprite(_box).set_align(Align.RightIn, Align.TopIn).set_xy(-6, _y + 3).set_sprite(_spr).set_speed(0) }); }
+        if (_spr != undefined && _page[_i].arrow) { array_push(_arrows, { id: _page[_i].id, node: ANCHOR.sprite(_box).set_align(Align.RightIn, Align.TopIn).set_xy(-6, _y + 3).set_sprite(_spr).set_speed(0) }); }
         _y += SPOTTER_ROW;
     }
     _box.set_height(_y + 5);
