@@ -74,7 +74,7 @@ function spotter_reach_step() {
     if (_rt.reach == undefined) { spotter_reach_start(); }
     // where you stand: also when you got somewhere this didn't expect
     var _here = GRID.try_node_index_for_room_position(obj_ari.x, obj_ari.y);
-    if (_here != undefined && _rt.reach[_here] != 1 && (_rt.reach[_here] == 0 || GRID.node_terrain_kind[_here] != TerrainKind.Water) && !GRID.node_collideable[_here] && obj_ari.fsm.current_state_id() != PlayerState.Jump) {
+    if (_here != undefined && _rt.reach[_here] != 1 && (_rt.reach[_here] == 0 || GRID.node_terrain_kind[_here] != TerrainKind.Water) && !GRID.node_collideable[_here] && matches(obj_ari.fsm.current_state_id(), PlayerState.Default, PlayerState.MountDefault, PlayerState.Swim)) {
         spotter_reach_add(_here);
         var _k = string(CURRENT_LOCATION_ID);
         if (_rt.reach_seeds[$ _k] == undefined) { _rt.reach_seeds[$ _k] = []; }

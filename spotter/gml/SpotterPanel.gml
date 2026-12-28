@@ -34,19 +34,28 @@ function spotter_panel_step(_now = false) {
 }
 // How far down there's room: the hotbar, the buttons of my other mods beside it, and the game's key hints.
 function spotter_floor() {
-    var _y = ANCHOR.screen_canvas_size.y - 48, _mods = ["__extrabag", "__giftchest"], _g = GLYPH_GUIDE;
-    for (var _i = 0; _i < 2; _i++) {
+    var _y = ANCHOR.screen_canvas_size.y - 48, _mods = ["__extrabag", "__giftchest", "__itemchest"], _g = GLYPH_GUIDE;
+    for (var _i = 0; _i < 3; _i++) {
         var _m = global[$ _mods[_i]], _b = _m == undefined ? undefined : _m[$ "button"], _n = _b == undefined ? undefined : _b[$ "node"];
         if (_n != undefined && !_n.freed && _n.cache_y > SPOTTER_Y && _n.cache_x < 220) { _y = min(_y, _n.cache_y - 3); }
     }
+    var _way = global[$ "__waystone"], _home = _way == undefined || _way[$ "buttons"] == undefined ? undefined : _way.buttons.home;
+    if (_home != undefined && !_home.freed && _home.cache_y > SPOTTER_Y && _home.cache_x < 220) { _y = min(_y, _home.cache_y - 3); }
     if (_g != undefined && _g.canvas != undefined && _g.canvas.get_enabled() && _g.canvas.get_alpha() > 0) { _y = min(_y, ANCHOR.screen_canvas_size.y - 7 - _g.backplate.get_height()); }
+    return _y;
+}
+// How far down it starts: the game slides its own messages in at the same place, and the list goes below them.
+function spotter_top() {
+    var _y = SPOTTER_Y, _m = ANCHOR.get_menu(Menu.InfoToasts), _l = _m == undefined ? undefined : _m[$ "toasts"];
+    if (_l != undefined) { for (var _i = 0, _n = _l.count(); _i < _n; _i++) { _y += _l.get(_i).get_height(); } }
     return _y;
 }
 // Each page is a list of kinds. The groups share one page when they fit, or else each gets its own.
 function spotter_pages() {
-    var _rt = spotter_rt(), _k = _rt.shop_left > 0 ? array_concat(spotter_shop_rows(_rt.shop_where), _rt.kinds) : _rt.kinds, _n = array_length(_k), _out = [];
+    var _rt = spotter_rt(), _k = array_concat(_rt.kinds, spotter_shop_now()),          // what is around you first
+         _n = array_length(_k), _out = [];
     if (_n == 0) { return _out; }
-    var _room = spotter_floor() - SPOTTER_Y - 10, _groups = 1;
+    var _room = spotter_floor() - spotter_top() - 10, _groups = 1;
     for (var _i = 1; _i < _n; _i++) { if (_k[_i].group != _k[_i - 1].group) { _groups++; } }
     if (_n * SPOTTER_ROW + _groups * SPOTTER_HEAD <= _room) { return [_k]; }
     var _fit = max(1, floor((_room - SPOTTER_HEAD) / SPOTTER_ROW)), _page = undefined;
@@ -102,7 +111,7 @@ function spotter_panel_make(_hud, _sig, _page, _at, _of) {
 }
 // Ten times a second: the arrows, room for the game's own messages, and the fade.
 function spotter_panel_look(_p) {
-    var _k = spotter_rt().kinds, _y = SPOTTER_Y;
+    var _k = spotter_rt().kinds, _y = spotter_top();
     for (var _i = 0; _i < array_length(_p.arrows); _i++) {
         var _a = _p.arrows[_i], _e = undefined;
         for (var _j = 0; _j < array_length(_k); _j++) { if (_k[_j].id == _a.id) { _e = _k[_j]; break; } }
@@ -111,9 +120,7 @@ function spotter_panel_look(_p) {
         _a.node.set_enabled(true);
         _a.node.set_index(floor(((point_direction(obj_ari.x, obj_ari.y, _e.x, _e.y) + 22.5) mod 360) / 45));
     }
-    // the game slides its own messages in at the same place: step below them, or away when there's no room
-    var _m = ANCHOR.get_menu(Menu.InfoToasts), _l = _m == undefined ? undefined : _m[$ "toasts"];
-    if (_l != undefined) { for (var _i = 0, _n = _l.count(); _i < _n; _i++) { _y += _l.get(_i).get_height(); } }
+    // its pages get smaller when there's a message above it; only when not even one row fits does it step aside
     if (_y != _p.y) { _p.y = _y; _p.box.set_y(_y); }
     _p.goal = _y > SPOTTER_Y && _y + _p.h > spotter_floor() ? 0 : 1;
     if (_p.goal == 0) { return; }

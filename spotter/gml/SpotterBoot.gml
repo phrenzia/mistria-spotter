@@ -1,6 +1,6 @@
 // Mistria Spotter - boot. Only declarations and registrations run here; the game is still loading.
 
-#macro SPOTTER_VERSION "0.6.0"
+#macro SPOTTER_VERSION "0.6.1"
 #macro SPOTTER_NAME "spotter"
 // Frames between two looks around. The outlines follow every frame.
 #macro SPOTTER_LOOK 20

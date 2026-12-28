@@ -19,9 +19,8 @@ Made for game version **1.0.9** (English). This is an early version: tested outs
 - Everything that grows and is ready to pick: wild plants, shells, crops, bushes, water plants and fruit trees.
 - Things lying on the ground that don't jump into your bag, recipes and clothes too.
 - Dig spots, mist spots, and trees you can shake something out of.
-- Rocks, stumps, crates, weeds and tall grass, by what can come out of them.
+- Rocks and stumps, but only for what always comes out of them, like silver ore from a silver rock.
 - Monsters, by what they can drop. They're only on the list, without an outline.
-- Bugs that can jump out of a rock or tall grass, when it can be one you need here, today, at this hour. The arrow points to the nearest one. They're rare, so nothing lights up.
 - Date items you can still find: the Lovely Seashell, the Dollhouse Bench and the Rough Gemstone.
 
 ## Only what you can get to
@@ -32,17 +31,17 @@ Right after you arrive somewhere, the nearest things appear first and the rest f
 
 ## New recipes in the shops
 
-Each morning the list first shows what's new: the shop, and up to five recipes by name. It counts cooking and crafting recipes you don't have yet, and the Bath Soap. Market and festival stalls are only there on the days they're open. After a while it goes away by itself.
+From the morning on, the list shows what's new: the shop, and up to five recipes by name. It counts cooking and crafting recipes you don't have yet, and the Bath Soap. Market and festival stalls are only there on the days they're open. It stays on the list, after what's around you, until you hide it with **SHIFT+F7**. Pressing it again brings it back.
 
-When you walk into a place with a shop, you see that shop's part again. **SHIFT+F7** shows or hides all of it at any time. It doesn't know opening hours, so a shop can still be closed when you get there.
+While it's hidden, you still see a shop's own part when you walk in. What you buy goes off the list. It doesn't know opening hours, so a shop can still be closed when you get there.
 
 The mod asks the game for the same stock you'd see at the counter. It buys and changes nothing.
 
 ## What "could" means
 
-The game often decides what you get only when you dig, shake or break something. So the mod looks at everything the game could pick there right now. A flagged spot *can* have something you need, but it won't always. Something with a chance below one in ten, like a perfect ore, is on the list but doesn't light up the rock.
+The game often decides what you get only when you dig, shake or break something. So the mod looks at everything the game could pick there right now. A flagged spot *can* have something you need, but it won't always.
 
-It doesn't look inside treasure chests, apart from the Rough Gemstone. It also leaves out extras from perks, and items for a quest.
+It leaves out everything that only might be in a rock, crate or tuft of grass, bugs included, so it never tells you to break things on a guess. It doesn't look inside treasure chests, apart from the Rough Gemstone, and it leaves out extras from perks and items for a quest.
 
 The list fades when you or a speech bubble are behind it, and clicks go through it.
 
@@ -54,7 +53,7 @@ The mod only looks. It doesn't change what appears, how often, or how you catch 
 
 ## Settings
 
-In `mod_data\spotter\spotter.json`, next to your saves folder. Change them with the game closed: `key`, `show_list`, `show_outline`, `not_donated`, `reachable_only`, `swim_places`, `plants`, `dive_spots`, `dig_spots`, `tree_shakes`, `rocks`, `items`, `mist_spots`, `monsters`, `jumping_bugs`, `date_items`, `recipes`, `recipes_key`, `play_sound`.
+In `mod_data\spotter\spotter.json`, next to your saves folder. Change them with the game closed: `key`, `show_list`, `show_outline`, `not_donated`, `reachable_only`, `swim_places`, `plants`, `dive_spots`, `dig_spots`, `tree_shakes`, `rocks`, `items`, `mist_spots`, `monsters`, `date_items`, `recipes`, `recipes_key`, `play_sound`.
 
 ## Install
 

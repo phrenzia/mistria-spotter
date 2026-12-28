@@ -1,9 +1,9 @@
 // New recipes in the shops. A shop's stock is fixed for the day, and the game works it out the moment you open the
 // shop. The mod asks for the same list with the game's own function each morning, and buys or changes nothing.
-// The list shows every shop in the morning, a shop's own again when you get there, and all of them on the shortcut.
+// The list shows every shop from the morning on, and stays there until you hide it with the shortcut. After that you
+// still see a shop's own part when you walk in.
 
-// How long the list stays, in frames, and how many recipes it names for each shop.
-#macro SPOTTER_SHOP_STAY 1200
+// How many recipes it names for each shop.
 #macro SPOTTER_SHOP_NAMES 5
 
 function spotter_shop_reset() {
@@ -11,8 +11,8 @@ function spotter_shop_reset() {
     _rt.shop_day = undefined;      // the day the shelves were looked at
     _rt.shop_next = 0;             // the next shop to look at, one each frame
     _rt.shops = [];                // { store, where, items }
-    _rt.shop_left = 0;             // frames the list still stays
-    _rt.shop_where = undefined;    // only the shops in this place, or undefined for all
+    _rt.shop_all = true;           // all of them, until you hide them
+    _rt.shop_hidden = undefined;   // the place where you hid the shop's own part
     _rt.shop_place = undefined;    // where you were last frame
     _rt.turn = 0;                  // when the list started turning its pages
 }
@@ -53,39 +53,41 @@ function spotter_shop_look(_s) {
     }
     if (array_length(_items) > 0) { array_push(spotter_rt().shops, { store: _s, where: _where, items: _items }); }
 }
-function spotter_shop_show(_where) {
-    var _rt = spotter_rt(), _n = array_length(spotter_shop_rows(_where));
-    if (_n == 0) { return false; }
-    _rt.shop_where = _where;
-    _rt.shop_left = max(SPOTTER_SHOP_STAY, _n * 100);                // time to read all of it, more than once
-    _rt.turn = _rt.tick;
-    return true;
-}
 function spotter_shop_step() {
     var _rt = spotter_rt();
     if (_rt.shop_day != CALENDAR.time) {
         spotter_shop_reset();
         _rt.shop_day = CALENDAR.time;
-        _rt.shop_place = CURRENT_LOCATION_ID;
     }
     if (_rt.shop_next < Store.LEN) {
         spotter_shop_look(_rt.shop_next);
         _rt.shop_next++;
-        if (_rt.shop_next == Store.LEN && spotter_shop_show(undefined) && spotter_cfg().play_sound) { TANGO.play("SoundEffects/UI/UIPopUp"); }
-        return;
+        if (_rt.shop_next == Store.LEN && array_length(spotter_shop_rows(undefined)) > 0) {
+            _rt.turn = _rt.tick;
+            if (spotter_cfg().play_sound) { TANGO.play("SoundEffects/UI/UIPopUp"); }
+        }
     }
-    if (_rt.shop_place != CURRENT_LOCATION_ID) {
-        _rt.shop_place = CURRENT_LOCATION_ID;
-        if (_rt.shop_left <= 0 || _rt.shop_where != undefined) { _rt.shop_left = 0; spotter_shop_show(CURRENT_LOCATION_ID); }
-    }
-    if (_rt.shop_left > 0) { _rt.shop_left--; }
+    if (_rt.shop_place != CURRENT_LOCATION_ID) { _rt.shop_place = CURRENT_LOCATION_ID; _rt.shop_hidden = undefined; }
+}
+// What belongs on the list right now.
+function spotter_shop_now() {
+    var _rt = spotter_rt();
+    if (!spotter_cfg().recipes || _rt.shop_next < Store.LEN) { return []; }
+    if (_rt.shop_all) { return spotter_shop_rows(undefined); }
+    return _rt.shop_hidden == CURRENT_LOCATION_ID ? [] : spotter_shop_rows(CURRENT_LOCATION_ID);
 }
 function spotter_shop_key() {
     var _rt = spotter_rt();
     if (!spotter_in_world() || game_paused() || !spotter_cfg().on || !spotter_cfg().recipes || _rt.shop_next < Store.LEN) { return; }
     TANGO.play("SoundEffects/UI/UIClick");
-    if (_rt.shop_left > 0) { _rt.shop_left = 0; return; }
-    if (!spotter_shop_show(undefined)) { create_notification(ANCHOR.wrap_for_local("No new recipes in the shops today"), 180); }
+    _rt.turn = _rt.tick;
+    if (array_length(spotter_shop_now()) > 0) {
+        _rt.shop_all = false;
+        _rt.shop_hidden = CURRENT_LOCATION_ID;
+        return;
+    }
+    _rt.shop_all = true;
+    if (array_length(spotter_shop_now()) == 0) { create_notification(ANCHOR.wrap_for_local("No new recipes in the shops today"), 180); }
 }
 // The rows for the list: what you've bought in the meantime is gone.
 function spotter_shop_rows(_where) {

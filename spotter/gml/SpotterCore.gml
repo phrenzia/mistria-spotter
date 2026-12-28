@@ -21,12 +21,6 @@ function spotter_rt() {
             grows: undefined,      // object -> the item you pick from it
             trees: undefined,      // object -> is a tree
             hides: undefined,      // object -> 1: a dig spot, 2: a tree you can shake something out of, 3: breaks open, 4: a chest in the mines
-            jumps: undefined,      // object -> a bug can jump out of it, 1: rock, 2: tall grass
-            jump_why: [0, 0, 0],   // and whether that can be one you need, looked up once for each round
-            jump: undefined,       // the nearest of those, { x, y, d } by kind
-            seen_jump: undefined,
-            holds: {},             // what can come out of the things that break open here
-            hold_want: [],         // and what of that you need, looked up once for each round over the map
             plants: [],            // what of that stands in this area
             hiding: [],            // the dig spots, trees and rocks
             seen: [],              // the same lists while they're being made
@@ -61,8 +55,6 @@ function spotter_new_area(_grid) {
     _rt.seen_hiding = [];
     _rt.holds = {};
     _rt.hold_want = [];
-    _rt.jump = [undefined, undefined, undefined];
-    _rt.seen_jump = [undefined, undefined, undefined];
     _rt.cell = 0;
     _rt.own = undefined;
     _rt.tick = 0;
@@ -91,7 +83,6 @@ function spotter_cfg() {
         items: mmapi_config_bool(_src, "items", true),
         mist_spots: mmapi_config_bool(_src, "mist_spots", true),
         monsters: mmapi_config_bool(_src, "monsters", true),
-        jumping_bugs: mmapi_config_bool(_src, "jumping_bugs", true),
         date_items: mmapi_config_bool(_src, "date_items", true),
         recipes: mmapi_config_bool(_src, "recipes", true),
         recipes_key: (is_string(_src[$ "recipes_key"]) && mmapi_hotkey_binding_from_name(_src.recipes_key) != undefined) ? _src.recipes_key : "SHIFT+F7",
@@ -121,7 +112,8 @@ function spotter_in_almanac(_id) {
 // Copies from the Item Chest mod don't count as a catch. That mod keeps the honest list.
 function spotter_caught(_id) {
     var _chest = global[$ "__itemchest"];
-    if (_chest != undefined && _chest[$ "is_found"] != undefined) { return _chest.is_found(_id); }
+    // its list only knows what went through your bag, so what the game noted counts too, unless it came from a copy
+    if (_chest != undefined && _chest[$ "is_found"] != undefined) { return _chest.is_found(_id) || (ARI.items_acquired[_id] && !array_contains(_chest.unfound, _id)); }
     return ARI.items_acquired[_id];
 }
 function spotter_new(_id) { return _id != undefined && !spotter_caught(_id) && spotter_own(_id) == 0; }
@@ -169,7 +161,7 @@ function spotter_why(_id) { return spotter_new(_id) ? 1 : (spotter_undonated(_id
 function spotter_grows() {
     var _rt = spotter_rt();
     if (_rt.grows == undefined) {
-        var _g = array_create(ObjectId.LEN, undefined), _t = array_create(ObjectId.LEN, false), _h = array_create(ObjectId.LEN, 0), _j = array_create(ObjectId.LEN, 0);
+        var _g = array_create(ObjectId.LEN, undefined), _t = array_create(ObjectId.LEN, false), _h = array_create(ObjectId.LEN, 0);
         _h[ObjectId.DigSite] = 1;
         for (var _i = 0; _i < ObjectId.LEN; _i++) {
             var _p = NODE_PROTOTYPES[_i], _id = undefined;
@@ -177,8 +169,8 @@ function spotter_grows() {
             switch (object_id_to_object_category(_i)) {
                 case ObjectCategory.Crop:
                 case ObjectCategory.Bush: _id = _i == ObjectId.MysteryBag ? undefined : _p.harvest; break;      // the game has a made-up answer for the bag
-                case ObjectCategory.Rock: _h[_i] = 3; _j[_i] = 1; break;
-                case ObjectCategory.Grass: _h[_i] = 3; _j[_i] = 2; break;
+                case ObjectCategory.Rock: _h[_i] = 3; break;
+                case ObjectCategory.Grass: _h[_i] = 3; break;
                 case ObjectCategory.Stump: _h[_i] = 3; break;
                 case ObjectCategory.Breakable: _h[_i] = _p.chest == undefined ? 3 : (_p.dungeon_only ? 4 : 0); break;
                 case ObjectCategory.Tree:
@@ -192,7 +184,6 @@ function spotter_grows() {
         _rt.grows = _g;
         _rt.trees = _t;
         _rt.hides = _h;
-        _rt.jumps = _j;
     }
     return _rt.grows;
 }
@@ -200,21 +191,13 @@ function spotter_grows() {
 function spotter_walk() {
     if (GRID[$ "node_len"] == undefined) { return; }
     var _rt = spotter_rt(), _g = spotter_grows(), _end = min(_rt.cell + SPOTTER_CELLS, GRID.node_len), _ids = GRID.node_object_id, _tree = _rt.trees, _h = _rt.hides;
-    if (_rt.cell == 0) {
-        var _on = spotter_cfg().jumping_bugs;
-        _rt.hold_want = array_create(ObjectId.LEN, undefined);
-        _rt.jump_why = [0, _on ? spotter_bug_why(BugSpawnType.Rock) : 0, _on ? spotter_bug_why(BugSpawnType.Grass) : 0];
-    }
-    var _want = _rt.hold_want, _jumps = _rt.jumps, _jw = _rt.jump_why, _wide = GRID.dims.x, _ax = obj_ari.x, _ay = obj_ari.y, _clear = spotter_cfg().reachable_only ? _rt.reach_clear : undefined;
+    if (_rt.cell == 0) { _rt.hold_want = array_create(ObjectId.LEN, undefined); }
+    var _want = _rt.hold_want, _clear = spotter_cfg().reachable_only ? _rt.reach_clear : undefined;
     for (var _i = _rt.cell; _i < _end; _i++) {
         var _o = _ids[_i];
         if (_o == undefined || (_g[_o] == undefined && _h[_o] == 0)) { continue; }
         if (_h[_o] == 3) {                                          // a farm is full of grass and stones: leave out the ones with nothing new
             if (_clear != undefined && !_clear[_o]) { continue; }   // your tools can't break it yet
-            if (_jw[_jumps[_o]] > 0) {
-                var _jx = (_i mod _wide) * 8 + 4, _jy = (_i div _wide) * 8 + 4, _jd = (_jx - _ax) * (_jx - _ax) + (_jy - _ay) * (_jy - _ay), _jn = _rt.seen_jump[_jumps[_o]];
-                if ((_jn == undefined || _jd < _jn.d) && spotter_can_get(_i mod _wide, _i div _wide, 1, 1, 1) > 0) { _rt.seen_jump[_jumps[_o]] = { x: _jx, y: _jy, d: _jd }; }
-            }
             if (_want[_o] == undefined) { _want[_o] = array_length(spotter_hold_want(_o)) > 0; }
             if (!_want[_o]) { continue; }
         }
@@ -229,8 +212,6 @@ function spotter_walk() {
     if (_end >= GRID.node_len) {
         _rt.plants = _rt.seen;
         _rt.hiding = _rt.seen_hiding;
-        _rt.jump = _rt.seen_jump;
-        _rt.seen_jump = [undefined, undefined, undefined];
         _rt.seen = [];
         _rt.seen_hiding = [];
         _rt.cell = 0;
@@ -248,64 +229,41 @@ function spotter_ripe(_node) {
 }
 
 // ---- dig spots, trees and rocks ----
-// What can come out of a rock, stump, crate or tuft of grass: { id, sure, rare }.
+// What always comes out of a rock, stump or crate. Things that only might be in there are left out: nobody wants
+// to be told to break everything in sight.
 function spotter_holds(_o) {
     var _rt = spotter_rt(), _k = string(_o);
     if (_rt.holds[$ _k] == undefined) {
         var _p = NODE_PROTOTYPES[_o], _b = _p.drop_bundle, _l = [];
         if (is_array(_b)) { _b = _b[_p.dungeon_only ? (current_dungeon_biome() ?? DungeonBiome.Upper) : CALENDAR.season()]; }
         if (_b != undefined) {
-            for (var _i = 0, _n = _b.drops.count(); _i < _n; _i++) { spotter_hold_add(_l, _b.drops.get(_i), true); }
-            for (var _i = 0, _n = _b.exclusive_drops.count(); _i < _n; _i++) {                     // the game takes one of these at most
-                var _x = _b.exclusive_drops.get(_i), _m = _x.count();
-                for (var _j = 0; _j < _m; _j++) { spotter_hold_add(_l, _x.get(_j), _i == 0 && _m == 1); }
-                if (_x.first().chance >= 100) { break; }
-            }
+            for (var _i = 0, _n = _b.drops.count(); _i < _n; _i++) { spotter_hold_add(_l, _b.drops.get(_i)); }
+            // the game takes one of these at most: only the first is certain, and only when it's alone
+            if (_b.exclusive_drops.count() > 0 && _b.exclusive_drops.first().count() == 1) { spotter_hold_add(_l, _b.exclusive_drops.first().first()); }
         }
         _rt.holds[$ _k] = _l;
     }
     return _rt.holds[$ _k];
 }
-function spotter_hold_add(_l, _d, _alone) {
-    if (_d.chance <= 0 || !spotter_in_almanac(_d.item_id)) { return; }
-    var _sure = _alone && _d.chance >= 100 && _d.count_range[0] > 0;
-    for (var _i = 0; _i < array_length(_l); _i++) {
-        if (_l[_i].id == _d.item_id) { _l[_i].sure = _l[_i].sure || _sure; _l[_i].rare = _l[_i].rare && _d.chance < 10; return; }
-    }
-    array_push(_l, { id: _d.item_id, sure: _sure, rare: _d.chance < 10 });
+function spotter_hold_add(_l, _d) {
+    if (_d.chance >= 100 && _d.count_range[0] > 0 && spotter_in_almanac(_d.item_id) && !array_contains(_l, _d.item_id)) { array_push(_l, _d.item_id); }
 }
 function spotter_hold_want(_o) {
     var _l = spotter_holds(_o), _out = [];
     for (var _i = 0; _i < array_length(_l); _i++) {
-        var _why = spotter_why(_l[_i].id);
-        if (_why > 0) { array_push(_out, { id: _l[_i].id, sure: _l[_i].sure, rare: _l[_i].rare, why: _why }); }
+        var _why = spotter_why(_l[_i]);
+        if (_why > 0) { array_push(_out, { id: _l[_i], why: _why }); }
     }
     return _out;
-}
-// Where it is, in words. The number keeps the rows apart.
-function spotter_place(_o) {
-    static _parts = ["barrel", "coral", "crystal", "obsidian", "voidite", "weed", "leaf_pile", "branch", "box", "debris", "pot", "wilted"],
-        _says = [" in a barrel", " in coral", " in a crystal", " in obsidian", " in voidite", " in weeds", " in a leaf pile", " in a branch", " in a box", " in debris", " in a pot", " in a wilted plant"];
-    var _c = object_id_to_object_category(_o), _n = object_id_to_string(_o);
-    if (_c == ObjectCategory.Rock) { return [1, " in a rock"]; }
-    if (_c == ObjectCategory.Grass) { return [2, " in tall grass"]; }
-    for (var _i = 0; _i < array_length(_parts); _i++) { if (string_pos(_parts[_i], _n) > 0) { return [4 + _i, _says[_i]]; } }
-    return _c == ObjectCategory.Stump ? [3, " in a stump"] : [16, " in a crate"];
 }
 // All rocks of one kind at once: a farm can have a thousand. _b: { o, want, best, n, x, y, d }
 function spotter_look_breaks(_kinds, _b) {
     if (_b.n == 0) { return; }
-    for (var _i = 0; _i < array_length(_b.want); _i++) {
-        var _w = _b.want[_i];
-        if (_w.sure) { spotter_add(_kinds, _w.id, _w.why, undefined, _b.x, _b.y, undefined, _b.n); continue; }
-        var _it = new LiveItem(_w.id), _place = spotter_place(_b.o);
-        spotter_add(_kinds, -10000 * _place[0] - _w.id, _w.why, undefined, _b.x, _b.y, { worth: 0, name: _it.get_display_name(), tail: _place[1], icon: _it.get_ui_icon() }, _b.n);
-    }
+    for (var _i = 0; _i < array_length(_b.want); _i++) { spotter_add(_kinds, _b.want[_i].id, _b.want[_i].why, undefined, _b.x, _b.y, undefined, _b.n); }
 }
 function spotter_break_kind(_o) {
     var _want = spotter_hold_want(_o), _best = 0, _size = NODE_PROTOTYPES[_o][$ "size"];
-    // one in a hundred: it's on the list, but it's no reason to light up every rock in the mines
-    for (var _i = 0; _i < array_length(_want); _i++) { if (!_want[_i].rare) { _best = _best == 0 ? _want[_i].why : min(_best, _want[_i].why); } }
+    for (var _i = 0; _i < array_length(_want); _i++) { _best = _best == 0 ? _want[_i].why : min(_best, _want[_i].why); }
     return { o: _o, want: _want, best: _best, n: 0, x: 0, y: 0, d: infinity, mx: _size == undefined ? 8 : _size.x * 4, my: _size == undefined ? 8 : _size.y * 4 };
 }
 // The best thing the game could pick right now. It uses the game's own list and odds, and never rolls the dice.
@@ -323,9 +281,9 @@ function spotter_dig_why() {
     var _t = is_dungeon_room(room()) ? ARCHAEOLOGY.dungeon_biome_tables[DUNGEON_BIOME] : ARCHAEOLOGY.location_loot_tables[CURRENT_LOCATION_ID];
     return _t == undefined ? 0 : spotter_could_be(_t, spotter_why);
 }
-// Could a bug you need jump out of a tree, a rock or tall grass here, today, at this hour?
-function spotter_bug_why(_from) {
-    BUG_CONDITION_DATA.spawn_type = _from;
+// Could the bug in a tree be one you need, here, today, at this hour?
+function spotter_bug_why() {
+    BUG_CONDITION_DATA.spawn_type = BugSpawnType.Canopy;
     var _why = spotter_could_be(BUG_DISTRIBUTION, spotter_why);
     reset_bug_condition_data();
     return _why;
@@ -371,7 +329,7 @@ function spotter_look_hidden(_kinds, _keep) {
             if ((!_has_bug && !_has_item) || !can_interact(_n)) { continue; }
             var _x = _n.top_left_x * 8 + 24, _y = _n.top_left_y * 8 + 32;
             if (_has_bug) {
-                if (_bug == undefined) { _bug = spotter_bug_why(BugSpawnType.Canopy); }
+                if (_bug == undefined) { _bug = spotter_bug_why(); }
                 _best = _bug;
                 if (_bug > 0) { spotter_add(_kinds, -2, _bug, undefined, _x, _y, { worth: 1, name: "Bug in a tree", icon: string_to_asset("spr_ui_journal_almanac_icon_bugs") }); }
             }
@@ -461,17 +419,7 @@ function spotter_look_monsters(_kinds) {
     }
 }
 
-// ---- bugs that jump out, and date items ----
-// A rock or a tuft of grass rarely has one, so there's a row and an arrow to the nearest, and no outline.
-function spotter_look_jumps(_kinds) {
-    static _says = ["", "Bug in a rock", "Bug in tall grass"];
-    var _rt = spotter_rt();
-    for (var _i = 1; _i < 3; _i++) {
-        var _j = _rt.jump[_i];
-        if (_j == undefined || _rt.jump_why[_i] == 0) { continue; }
-        spotter_add(_kinds, -3 - _i, _rt.jump_why[_i], undefined, _j.x, _j.y, { worth: 1, name: _says[_i], icon: string_to_asset("spr_ui_journal_almanac_icon_bugs") });
-    }
-}
+// ---- date items ----
 // The game gives a date item only while you don't know that date yet and don't have the item.
 function spotter_date_open(_id) {
     return spotter_cfg().date_items && !ARI.date_unlocks[ITEM_PROTOTYPES[_id].date_unlock] && spotter_own(_id) == 0;
@@ -523,7 +471,6 @@ function spotter_look() {
     if (spotter_cfg().items) { spotter_look_items(_kinds, _keep); }
     if (spotter_cfg().mist_spots) { spotter_look_mist(_kinds, _keep); }
     if (spotter_cfg().monsters) { spotter_look_monsters(_kinds); }
-    if (spotter_cfg().jumping_bugs) { spotter_look_jumps(_kinds); }
     spotter_look_seashell(_kinds);
     spotter_look_hidden(_kinds, _keep);
     // whatever isn't wanted any more loses its outline; what's asleep is looked at again when it wakes up
@@ -602,10 +549,10 @@ function spotter_tick() {
     if (!spotter_in_world()) { return; }
     if (_rt.grid != GRID) { spotter_new_area(GRID); }                // everything from the old area is gone
     if (!spotter_cfg().on) { return; }
-    if (!game_paused() && !MIST.is_running()) {
+    if (!game_paused() && !MIST.is_running() && !TAXI.is_traveling()) {      // on the way, the game hasn't put you in the right place yet
         var _c = spotter_cfg();
         if (_c.reachable_only) { spotter_reach_step(); }
-        if (_c.plants || _c.dig_spots || _c.tree_shakes || _c.rocks || _c.jumping_bugs || _c.date_items) { spotter_walk(); }
+        if (_c.plants || _c.dig_spots || _c.tree_shakes || _c.rocks || _c.date_items) { spotter_walk(); }
         if (_rt.tick % SPOTTER_LOOK == 5) { spotter_look(); }
         if (_c.recipes) { spotter_shop_step(); }
     }
