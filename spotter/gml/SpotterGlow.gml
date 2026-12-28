@@ -2,17 +2,21 @@
 // They belong to the thing itself, so the game clears them away together with it.
 // Gold: not caught yet. Pink: not donated yet.
 
-function spotter_mark(_o, _why) {
-    var _m = _o[$ "spotter_mark"];
+// A fruit tree can have two: one around its fruit, and one around the whole tree when there's something in it.
+function spotter_mark(_o, _why, _hiding = false) {
+    var _slot = _hiding ? "spotter_mark_hiding" : "spotter_mark", _m = _o[$ _slot];
     if (_m == undefined) {
-        _m = { inst: _o, glow: [], body: undefined, fruit: undefined, plant: _o.object_index == obj_node_renderer, why: _why };
+        _m = { inst: _o, glow: [], body: undefined, fruit: undefined, ring: undefined, plant: _o.object_index == obj_node_renderer, why: _why };
         var _copies = 4;
         // a fruit tree goes see-through when you walk behind it, so its fruit is outlined, not the whole tree
-        if (_m.plant && object_id_to_object_category(_o.object_id) == ObjectCategory.Tree) {
+        if (_m.plant && !_hiding && object_id_to_object_category(_o.object_id) == ObjectCategory.Tree) {
             var _p = _o.node.prototype.fruit_data;
             _m.fruit = { pos: _p.positions, spr: ITEM_PROTOTYPES[_p.harvest].icon_sprite_outline };
             _copies = array_length(_p.positions);
         }
+        // a dig spot is only a faint shadow on the ground, so it gets a ring around it
+        if (_m.plant && _o.object_id == ObjectId.DigSite) { _m.ring = try_string_to_asset("spr_spotter_ring"); }
+        if (_m.ring != undefined) { _copies = 1; }
         if (spotter_cfg().show_outline) {
             for (var _i = 0; _i < _copies; _i++) {
                 var _r = _o.create_renderable();
@@ -22,7 +26,7 @@ function spotter_mark(_o, _why) {
             // schools and dive spots lie at the very depth of the water, so they're lifted by one and drawn again on top
             if (_o.object_index == obj_fish_school || _o.object_index == obj_divespot) { _m.body = _o.create_renderable(); }
         }
-        _o.spotter_mark = _m;
+        _o[$ _slot] = _m;
         spotter_glow_place(_m, true);
     }
     _m.why = _why;
@@ -45,11 +49,15 @@ function spotter_glow_color(_why) {
 function spotter_glow_place(_m, _first) {
     static _dx = [-1, 1, 0, 0], _dy = [0, 0, -1, 1];
     var _o = _m.inst, _c = spotter_glow_color(_m.why), _show = _o.visible && _o.image_alpha > 0;
+    if (_m.plant && _m.fruit == undefined && _o[$ "overriden_draw"] == true) { _show = false; }     // you're behind the tree and it's see-through
     for (var _i = 0; _i < array_length(_m.glow); _i++) {
         var _r = _m.glow[_i];
         if (_m.fruit != undefined) {
             spotter_copy(_r, _o, _m.fruit.pos[_i].x, _m.fruit.pos[_i].y, 1, 1, _show && _o.fruit_sprite != undefined, _first);
             if (_r.animation != undefined) { _r.animation = _m.fruit.spr; _r.animation_frame = 0; _r.x_scale = 1; _r.y_scale = 1; _r.rotation = 0; _r.previous_rotation = 0; }
+        } else if (_m.ring != undefined) {
+            spotter_copy(_r, _o, -2, 2, 0, 1, _show, _first);
+            if (_show) { _r.animation = _m.ring; _r.animation_frame = 0; }
         } else {
             spotter_copy(_r, _o, _dx[_i], _dy[_i], _m.body == undefined ? 0 : 1, _m.body == undefined ? 1 : 2, _show, _first);
         }

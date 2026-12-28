@@ -41,30 +41,31 @@ function spotter_floor() {
     if (_g != undefined && _g.canvas != undefined && _g.canvas.get_enabled() && _g.canvas.get_alpha() > 0) { _y = min(_y, ANCHOR.screen_canvas_size.y - 7 - _g.backplate.get_height()); }
     return _y;
 }
-// Each page is a list of kinds. Both groups share one page when they fit, or else each gets its own.
+// Each page is a list of kinds. The groups share one page when they fit, or else each gets its own.
 function spotter_pages() {
     var _k = spotter_rt().kinds, _n = array_length(_k), _out = [];
     if (_n == 0) { return _out; }
-    var _room = spotter_floor() - SPOTTER_Y - 10, _both = _k[0].why != _k[_n - 1].why;
-    if (_n * SPOTTER_ROW + (_both ? 2 : 1) * SPOTTER_HEAD <= _room) { return [_k]; }
+    var _room = spotter_floor() - SPOTTER_Y - 10, _groups = 1;
+    for (var _i = 1; _i < _n; _i++) { if (_k[_i].group != _k[_i - 1].group) { _groups++; } }
+    if (_n * SPOTTER_ROW + _groups * SPOTTER_HEAD <= _room) { return [_k]; }
     var _fit = max(1, floor((_room - SPOTTER_HEAD) / SPOTTER_ROW)), _page = undefined;
     for (var _i = 0; _i < _n; _i++) {
-        if (_page == undefined || array_length(_page) >= _fit || _page[0].why != _k[_i].why) { _page = []; array_push(_out, _page); }
+        if (_page == undefined || array_length(_page) >= _fit || _page[0].group != _k[_i].group) { _page = []; array_push(_out, _page); }
         array_push(_page, _k[_i]);
     }
     return _out;
 }
 function spotter_panel_sig(_page, _at, _of) {
     var _s = string(int64(_at)) + "/" + string(int64(_of));
-    for (var _i = 0; _i < array_length(_page); _i++) { _s += "|" + string(_page[_i].id) + "x" + string(_page[_i].n) + "w" + string(_page[_i].why); }
+    for (var _i = 0; _i < array_length(_page); _i++) { _s += "|" + string(_page[_i].id) + "x" + string(_page[_i].n) + "w" + string(_page[_i].group); }
     return _s;
 }
 function spotter_panel_make(_hud, _sig, _page, _at, _of) {
-    var _rows = array_length(_page), _t = [], _w = 0, _heads = ["", "Not caught yet", "Not donated yet"], _no = _of > 1 ? string(int64(_at + 1)) + "/" + string(int64(_of)) : "";
+    var _rows = array_length(_page), _t = [], _w = 0, _heads = ["", "Not caught yet", "Not donated yet", "Could be hiding here"], _no = _of > 1 ? string(int64(_at + 1)) + "/" + string(int64(_of)) : "";
     draw_set_font(ANCHOR.get_text_font());
     for (var _i = 0; _i < _rows; _i++) {
         _t[_i] = _page[_i].name + (_page[_i].n > 1 ? " x" + string(int64(_page[_i].n)) : "");
-        _w = max(_w, 20 + string_width(_t[_i]) + 14, string_width(_heads[_page[_i].why]) + (_no == "" ? 0 : string_width(_no) + 10));
+        _w = max(_w, 20 + string_width(_t[_i]) + 14, string_width(_heads[_page[_i].group]) + (_no == "" ? 0 : string_width(_no) + 10));
     }
     _w += 14;
     var _box = ANCHOR.nine_slice(_hud.canvas)
@@ -73,12 +74,12 @@ function spotter_panel_make(_hud, _sig, _page, _at, _of) {
         .set_sprite(spr_ui_hud_quest_toast_box)
         .set_size(_w, 20)
         .set_label("mistria_spotter");
-    var _y = 5, _arrows = [], _spr = try_string_to_asset("spr_spotter_arrow"), _why = 0;
+    var _y = 5, _arrows = [], _spr = try_string_to_asset("spr_spotter_arrow"), _group = 0;
     if (_no != "") { ANCHOR.text(_box).set_align(Align.RightIn, Align.TopIn).set_xy(-6, 5).set_text(_no).set_lut(COMMON_LUT, CommonLutIndex.Gray); }
     for (var _i = 0; _i < _rows; _i++) {
-        if (_page[_i].why != _why) {
-            _why = _page[_i].why;
-            ANCHOR.text(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(7, _y).set_text(_heads[_why]).set_lut(COMMON_LUT, CommonLutIndex.Blue);
+        if (_page[_i].group != _group) {
+            _group = _page[_i].group;
+            ANCHOR.text(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(7, _y).set_text(_heads[_group]).set_lut(COMMON_LUT, CommonLutIndex.Blue);
             _y += SPOTTER_HEAD;
         }
         ANCHOR.sprite(_box).set_align(Align.LeftIn, Align.TopIn).set_xy(5, _y - 1).set_sprite(_page[_i].icon);
