@@ -34,8 +34,8 @@ function spotter_panel_step(_now = false) {
 }
 // How far down there's room: the hotbar, the buttons of my other mods beside it, and the game's key hints.
 function spotter_floor() {
-    var _y = ANCHOR.screen_canvas_size.y - 48, _mods = ["__extrabag", "__giftchest", "__itemchest"], _g = GLYPH_GUIDE;
-    for (var _i = 0; _i < 3; _i++) {
+    var _y = ANCHOR.screen_canvas_size.y - 48, _mods = ["__extrabag", "__giftchest", "__speedboost", "__itemchest"], _g = GLYPH_GUIDE;
+    for (var _i = 0; _i < array_length(_mods); _i++) {
         var _m = global[$ _mods[_i]], _b = _m == undefined ? undefined : _m[$ "button"], _n = _b == undefined ? undefined : _b[$ "node"];
         if (_n != undefined && !_n.freed && _n.cache_y > SPOTTER_Y && _n.cache_x < 220) { _y = min(_y, _n.cache_y - 3); }
     }
